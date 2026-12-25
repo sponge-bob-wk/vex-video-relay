@@ -1,0 +1,99 @@
+name: Probe YouTube mirrors
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_id:
+        description: "YouTube video id"
+        required: true
+        default: "nisSLZvVKps"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Probe
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request, concurrent.futures
+
+          vid = os.environ["VIDEO_ID"]
+          invidious = [
+              "https://invidious.f5.si", "https://invidious.nerdvpn.de", "https://yewtu.be",
+              "https://inv.nadeko.net", "https://invidious.privacyredirect.com",
+              "https://invidious.protokolla.fi", "https://invidious.jing.rocks",
+              "https://invidious.private.coffee", "https://iv.melmac.space",
+              "https://yt.artemislena.eu", "https://invidious.dhusch.de",
+              "https://invidious.einfachzocken.eu", "https://iv.datura.network",
+              "https://invidious.reallyaweso.me", "https://invidious.perennialte.ch",
+              "https://invidious.materialio.us", "https://invidious.lunar.icu",
+              "https://invidious.nikkosphere.com", "https://invidious.adminforge.de",
+              "https://yt.raru.re", "https://iv.ggtyler.dev", "https://invidious.towercraft.nl",
+          ]
+          piped = [
+              "https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de",
+              "https://api.piped.private.coffee", "https://pipedapi.leptons.xyz",
+              "https://pipedapi.ducks.party", "https://pipedapi.drgns.space",
+              "https://pipedapi.r4fo.com", "https://pipedapi.ggtyler.dev",
+          ]
+
+          def get_json(url):
+              req = urllib.request.Request(url, headers={
+                  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131 Safari/537.36",
+                  "Accept": "application/json",
+              })
+              with urllib.request.urlopen(req, timeout=20) as r:
+                  return json.loads(r.read().decode("utf-8", "replace"))
+
+          def probe_inv(base):
+              try:
+                  d = get_json(f"{base}/api/v1/videos/{vid}?local=true")
+                  if isinstance(d, dict) and d.get("error"):
+                      return {"kind": "inv", "base": base, "ok": False, "error": str(d.get("error"))[:120]}
+                  formats = d.get("formatStreams") or []
+                  adaptive = d.get("adaptiveFormats") or []
+                  def label(f):
+                      return f.get("qualityLabel") or f.get("quality") or f.get("resolution") or str(f.get("itag"))
+                  muxed = [(label(f), f.get("url", "")[:80]) for f in formats]
+                  return {"kind": "inv", "base": base, "ok": True, "title": (d.get("title") or "")[:80],
+                          "length": d.get("lengthSeconds"), "formatStreams": len(formats),
+                          "adaptiveFormats": len(adaptive), "qualities": [m[0] for m in muxed],
+                          "local": all(("videoplayback" in u) or base in u for _, u in muxed) if muxed else None}
+              except Exception as e:
+                  return {"kind": "inv", "base": base, "ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
+
+          def probe_piped(base):
+              try:
+                  d = get_json(f"{base}/streams/{vid}")
+                  if isinstance(d, dict) and d.get("error"):
+                      return {"kind": "piped", "base": base, "ok": False, "error": str(d.get("error"))[:120]}
+                  vs = d.get("videoStreams") or []
+                  muxed = [v for v in vs if not v.get("videoOnly")]
+                  audio = d.get("audioStreams") or []
+                  return {"kind": "piped", "base": base, "ok": True, "title": (d.get("title") or "")[:80],
+                          "duration": d.get("duration"), "videoStreams": len(vs),
+                          "muxed": [v.get("quality") for v in muxed], "audioStreams": len(audio)}
+              except Exception as e:
+                  return {"kind": "piped", "base": base, "ok": False, "error": f"{type(e).__name__}: {e}"[:160]}
+
+          results = []
+          with concurrent.futures.ThreadPoolExecutor(max_workers=12) as ex:
+              futs = [ex.submit(probe_inv, b) for b in invidious] + [ex.submit(probe_piped, b) for b in piped]
+              for f in concurrent.futures.as_completed(futs):
+                  results.append(f.result())
+
+          results.sort(key=lambda r: (not r["ok"], r["base"]))
+          print(json.dumps(results, ensure_ascii=False, indent=2))
+          ok = [r for r in results if r["ok"]]
+          print(f"\nusable={len(ok)}/{len(results)}")
+          for r in ok:
+              print("OK", r["kind"], r["base"], r.get("qualities") or r.get("muxed"))
+          PY
