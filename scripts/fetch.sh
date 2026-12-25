@@ -59,8 +59,19 @@ while IFS= read -r u; do
   done
 
   if [ "$got" -eq 0 ]; then
-    echo "FAILED: $u"
-    printf '%s\tFAILED\n' "$u" >> "$OUT/manifest.txt"
+    echo "--- trying Invidious fallback"
+    invlog="$ERR/invidious.log"
+    if python3 scripts/invidious_fetch.py --url "$u" --height "${HEIGHT:-480}" --sections "${SECTIONS:-}" --out-dir "$OUT" > "$invlog" 2>&1; then
+      echo "OK invidious"
+      printf '%s\tOK\tfallback=invidious\n' "$u" >> "$OUT/manifest.txt"
+      got=1
+      success=$((success + 1))
+    else
+      echo "invidious fallback failed:"
+      tail -n 8 "$invlog" || true
+      echo "FAILED: $u"
+      printf '%s\tFAILED\n' "$u" >> "$OUT/manifest.txt"
+    fi
   fi
 done < work/urls.txt
 
