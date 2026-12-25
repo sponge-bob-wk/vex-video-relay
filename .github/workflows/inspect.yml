@@ -1,0 +1,37 @@
+name: Inspect URL
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL to fetch"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch page
+        env:
+          URL: ${{ inputs.url }}
+          USER_AGENT: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+        run: |
+          mkdir -p out
+          curl -sSL --compressed -A "$USER_AGENT" -D out/headers.txt "$URL" -o out/page.html
+          wc -c out/page.html
+          echo "--- scripts ---"
+          grep -oE '<script[^>]+src="[^"]+"' out/page.html | head -40 || true
+          echo "--- url-ish strings ---"
+          grep -oE 'https?://[^"'"'"' >]+' out/page.html | sort -u | head -80 || true
+          echo "--- youtube ids ---"
+          grep -oE '(youtube\.com/(watch\?v=|live/|embed/)|youtu\.be/)[A-Za-z0-9_-]{11}' out/page.html | sort -u | head -80 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-${{ github.run_number }}
+          path: out
+          retention-days: 2
