@@ -1,4 +1,4 @@
-name: Probe YouTube mirrors
+﻿name: Probe YouTube mirrors
 
 on:
   workflow_dispatch:
@@ -27,7 +27,7 @@ jobs:
 
           vid = os.environ["VIDEO_ID"]
           invidious = [
-              "https://invidious.f5.si", "https://invidious.nerdvpn.de", "https://yewtu.be",
+              "https://inv.nadeko.net", "https://invidious.nerdvpn.de", "https://yt.chocolatemoo53.com", "https://invidious.tiekoetter.com", "https://invidious.baczek.me",
               "https://inv.nadeko.net", "https://invidious.privacyredirect.com",
               "https://invidious.protokolla.fi", "https://invidious.jing.rocks",
               "https://invidious.private.coffee", "https://iv.melmac.space",
@@ -39,10 +39,7 @@ jobs:
               "https://yt.raru.re", "https://iv.ggtyler.dev", "https://invidious.towercraft.nl",
           ]
           piped = [
-              "https://pipedapi.kavin.rocks", "https://pipedapi.adminforge.de",
-              "https://api.piped.private.coffee", "https://pipedapi.leptons.xyz",
-              "https://pipedapi.ducks.party", "https://pipedapi.drgns.space",
-              "https://pipedapi.r4fo.com", "https://pipedapi.ggtyler.dev",
+              "https://pipedapi.kavin.rocks", "https://pipedapi.leptons.xyz", "https://pipedapi.nosebs.ru", "https://pipedapi-libre.kavin.rocks", "https://piped-api.privacy.com.de", "https://pipedapi.adminforge.de", "https://api.piped.yt", "https://pipedapi.drgns.space", "https://pipedapi.owo.si", "https://pipedapi.ducks.party", "https://piped-api.codespace.cz", "https://pipedapi.reallyaweso.me", "https://api.piped.private.coffee", "https://pipedapi.darkness.services", "https://pipedapi.orangenet.cc",
           ]
 
           def get_json(url):
@@ -97,3 +94,4 @@ jobs:
           for r in ok:
               print("OK", r["kind"], r["base"], r.get("qualities") or r.get("muxed"))
           PY
+
