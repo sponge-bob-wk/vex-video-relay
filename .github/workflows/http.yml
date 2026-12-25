@@ -1,0 +1,55 @@
+name: HTTP probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL"
+        required: true
+        type: string
+      method:
+        description: "GET or POST"
+        required: false
+        default: "GET"
+        type: string
+      body:
+        description: "JSON body (POST only)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Request
+        env:
+          URL: ${{ inputs.url }}
+          METHOD: ${{ inputs.method }}
+          BODY: ${{ inputs.body }}
+          VEX_TOKEN: ${{ secrets.VEX_API_TOKEN }}
+          UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+        run: |
+          mkdir -p out
+          args=(-sSL -A "$UA" -H "Accept: application/json" -X "$METHOD" -D out/headers.txt -o out/body.txt)
+          if [ -n "$BODY" ]; then
+            args+=(-H "Content-Type: application/json" -d "$BODY")
+          fi
+          if [ -n "${VEX_TOKEN:-}" ]; then
+            args+=(-H "Authorization: Bearer $VEX_TOKEN")
+          fi
+          curl "${args[@]}" "$URL" || true
+          echo "--- status ---"
+          head -n 1 out/headers.txt
+          echo "--- body (first 1200 chars) ---"
+          head -c 1200 out/body.txt; echo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: http-${{ github.run_number }}
+          path: out
+          retention-days: 2
