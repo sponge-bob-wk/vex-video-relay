@@ -1,0 +1,92 @@
+name: Fetch VEX videos
+
+on:
+  workflow_dispatch:
+    inputs:
+      urls:
+        description: "One YouTube URL per line"
+        required: true
+        type: string
+      height:
+        description: "Max vertical resolution (e.g. 480, 720)"
+        required: false
+        default: "480"
+        type: string
+      max_items:
+        description: "Max videos per URL (for channels/playlists)"
+        required: false
+        default: "1"
+        type: string
+      sections:
+        description: "Optional yt-dlp --download-sections, e.g. *00:00-00:30:00"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install yt-dlp and ffmpeg
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -U yt-dlp
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          yt-dlp --version
+
+      - name: Prepare optional cookies
+        env:
+          YT_COOKIES_B64: ${{ secrets.YT_COOKIES_B64 }}
+        run: |
+          mkdir -p work downloads
+          if [ -n "${YT_COOKIES_B64:-}" ]; then
+            printf '%s' "$YT_COOKIES_B64" | base64 -d > work/cookies.txt
+            echo "cookies: enabled"
+          else
+            echo "cookies: not configured (will try without cookies)"
+          fi
+
+      - name: Fetch videos
+        env:
+          URLS: ${{ inputs.urls }}
+          HEIGHT: ${{ inputs.height }}
+          MAX_ITEMS: ${{ inputs.max_items }}
+          SECTIONS: ${{ inputs.sections }}
+        run: bash scripts/fetch.sh
+
+      - name: Show results
+        if: always()
+        run: |
+          echo "--- files ---"
+          ls -lh downloads || true
+          echo "--- manifest ---"
+          cat downloads/manifest.txt || true
+          echo "--- last errors ---"
+          for f in work/errors/*.log; do
+            [ -e "$f" ] || continue
+            echo "### $f"
+            tail -n 25 "$f"
+          done
+
+      - name: Upload videos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vex-videos-${{ github.run_number }}
+          path: |
+            downloads/
+            work/errors/
+          retention-days: 2
+          if-no-files-found: warn
