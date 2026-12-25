@@ -11,6 +11,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.parse
 import urllib.request
 
@@ -89,6 +90,22 @@ def absolute(url, base):
     if url.startswith("http://") or url.startswith("https://"):
         return url
     return base.rstrip("/") + "/" + url.lstrip("/")
+
+
+def is_instance_hosted(url, base):
+    """local=false gives googlevideo URLs signed with the instance's IP,
+    which are always 403 when fetched from our runner. Only accept URLs that
+    go through the instance itself or are relative."""
+    if not url:
+        return False
+    if url.startswith("/"):
+        return True
+    try:
+        host = urllib.parse.urlparse(url).netloc.lower()
+        bhost = urllib.parse.urlparse(base).netloc.lower()
+        return host == bhost
+    except Exception:
+        return False
 
 
 def parse_time(value):
@@ -213,39 +230,59 @@ def main():
     os.makedirs(args.out_dir, exist_ok=True)
 
     for base in instances:
+        data = None
+        chosen_local = None
         for local in ("true", "false"):
-            api = f"{base}/api/v1/videos/{vid}?local={local}"
-            try:
-                data = get_json(api)
-            except Exception as e:
-                log("instance failed:", base, local, f"{type(e).__name__}: {e}")
+            attempts = 3 if local == "true" else 1
+            for attempt in range(attempts):
+                api = f"{base}/api/v1/videos/{vid}?local={local}"
+                try:
+                    d = get_json(api)
+                except Exception as e:
+                    log("instance failed:", base, local,
+                        f"{type(e).__name__}: {e}")
+                    d = None
+                if d and not d.get("error"):
+                    v, a = pick_formats(d, args.height)
+                    if v and is_instance_hosted(v.get("url"), base) and (
+                            a is None or is_instance_hosted(a.get("url"), base)):
+                        data = d
+                        chosen_local = local
+                        break
+                    log("formats unusable:", base, "local:", local,
+                        "formatStreams:", len(d.get("formatStreams") or []),
+                        "adaptive:", len(d.get("adaptiveFormats") or []),
+                        "videoURLhost:",
+                        urllib.parse.urlparse(v.get("url") or "").netloc
+                        if v else "-")
+                elif d and d.get("error"):
+                    log("instance error:", base, str(d.get("error"))[:160])
+                if attempt + 1 < attempts:
+                    time.sleep(5)
+            if data:
+                break
+            if local == "false":
                 continue
-            if data.get("error"):
-                log("instance error:", base, str(data.get("error"))[:160])
-                continue
+        if not data:
+            continue
 
-            v, a = pick_formats(data, args.height)
-            if not v:
-                log("no usable formats from:", base, "formatStreams:",
-                    len(data.get("formatStreams") or []), "adaptive:",
-                    len(data.get("adaptiveFormats") or []))
-                continue
+        local = chosen_local
+        v, a = pick_formats(data, args.height)
+        title = data.get("title") or vid
+        log("instance:", base, "local:", local, "title:", title,
+            "length:", data.get("lengthSeconds"))
 
-            title = data.get("title") or vid
-            log("instance:", base, "local:", local, "title:", title,
-                "length:", data.get("lengthSeconds"))
-
-            out = save_video(base, v, a, section, args.out_dir, title, vid)
-            if out:
-                log("OKFILE", out)
-                log("META", json.dumps({
-                    "id": vid, "title": title,
-                    "lengthSeconds": data.get("lengthSeconds"),
-                    "instance": base, "local": local,
-                    "file": out,
-                }, ensure_ascii=False))
-                return 0
-            log("download failed via", base, "local:", local)
+        out = save_video(base, v, a, section, args.out_dir, title, vid)
+        if out:
+            log("OKFILE", out)
+            log("META", json.dumps({
+                "id": vid, "title": title,
+                "lengthSeconds": data.get("lengthSeconds"),
+                "instance": base, "local": local,
+                "file": out,
+            }, ensure_ascii=False))
+            return 0
+        log("download failed via", base, "local:", local)
 
     log("all Invidious fallbacks failed")
     return 1
