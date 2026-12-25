@@ -3,8 +3,8 @@ name: VEX event videos
 on:
   workflow_dispatch:
     inputs:
-      eventid:
-        description: "VEX event id (e.g. 64813)"
+      eventids:
+        description: "VEX event ids, comma or newline separated (e.g. 64813,64244)"
         required: true
         type: string
 
@@ -18,25 +18,33 @@ jobs:
     steps:
       - name: Query VEX events API
         env:
-          EVENTID: ${{ inputs.eventid }}
+          EVENTIDS: ${{ inputs.eventids }}
+          VEX_TOKEN: ${{ secrets.VEX_API_TOKEN }}
           UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
         run: |
+          set -u
           mkdir -p out
           base="https://events.vex.com/api/v2"
-          curl -sSL -A "$UA" "$base/events/$EVENTID" -o out/event.json || true
-          curl -sSL -A "$UA" -H "Content-Type: application/json" -X POST \
-            -d "{\"eventid\":$EVENTID}" "$base/util/get-event-videos" -o out/videos.json || true
-          curl -sSL -A "$UA" -H "Content-Type: application/json" -X POST \
-            -d "{\"eventid\":$EVENTID}" "https://events.vex.com/util/get-event-videos" -o out/videos-nobase.json || true
-          wc -c out/*.json || true
-          echo "--- videos.json head ---"
-          head -c 800 out/videos.json || true
-          echo
-          echo "--- videos-nobase.json head ---"
-          head -c 500 out/videos-nobase.json || true
-          echo
+          ids=$(printf '%s' "$EVENTIDS" | tr ',' ' ' | tr '\n' ' ')
+          for id in $ids; do
+            case "$id" in
+              ''|*[!0-9]*) echo "skip invalid id: $id"; continue ;;
+            esac
+            echo "=== event $id"
+            curl -sSL -A "$UA" -H "Accept: application/json" \
+              -H "Authorization: Bearer $VEX_TOKEN" \
+              "$base/events/$id" -o "out/event-$id.json"
+            curl -sSL -A "$UA" -H "Accept: application/json" \
+              -H "Authorization: Bearer $VEX_TOKEN" \
+              -H "Content-Type: application/json" -X POST \
+              -d "{\"eventid\":$id}" "$base/util/get-event-videos" \
+              -o "out/videos-$id.json"
+            head -c 160 "out/event-$id.json"; echo
+            head -c 160 "out/videos-$id.json"; echo
+          done
+          ls -l out
       - uses: actions/upload-artifact@v4
         with:
-          name: vex-event-${{ inputs.eventid }}
+          name: vex-events-${{ github.run_number }}
           path: out
           retention-days: 5
