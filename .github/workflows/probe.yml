@@ -27,16 +27,10 @@ jobs:
 
           vid = os.environ["VIDEO_ID"]
           invidious = [
-              "https://inv.nadeko.net", "https://invidious.nerdvpn.de", "https://yt.chocolatemoo53.com", "https://invidious.tiekoetter.com", "https://invidious.baczek.me",
-              "https://inv.nadeko.net", "https://invidious.privacyredirect.com",
-              "https://invidious.protokolla.fi", "https://invidious.jing.rocks",
-              "https://invidious.private.coffee", "https://iv.melmac.space",
-              "https://yt.artemislena.eu", "https://invidious.dhusch.de",
-              "https://invidious.einfachzocken.eu", "https://iv.datura.network",
-              "https://invidious.reallyaweso.me", "https://invidious.perennialte.ch",
-              "https://invidious.materialio.us", "https://invidious.lunar.icu",
-              "https://invidious.nikkosphere.com", "https://invidious.adminforge.de",
-              "https://yt.raru.re", "https://iv.ggtyler.dev", "https://invidious.towercraft.nl",
+              "https://iv.catgirl.cloud", "https://invidious.ducks.party",
+              "https://invidious.darkness.services", "https://invidious.ritoge.com",
+              "https://yt.chocolatemoo53.com",
+              "https://invidious.nerdvpn.de", "https://invidious.tiekoetter.com", "https://inv.nadeko.net",
           ]
           piped = [
               "https://pipedapi.kavin.rocks", "https://pipedapi.leptons.xyz", "https://pipedapi.nosebs.ru", "https://pipedapi-libre.kavin.rocks", "https://piped-api.privacy.com.de", "https://pipedapi.adminforge.de", "https://api.piped.yt", "https://pipedapi.drgns.space", "https://pipedapi.owo.si", "https://pipedapi.ducks.party", "https://piped-api.codespace.cz", "https://pipedapi.reallyaweso.me", "https://api.piped.private.coffee", "https://pipedapi.darkness.services", "https://pipedapi.orangenet.cc",
