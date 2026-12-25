@@ -1,0 +1,63 @@
+name: Fetch section (Invidious)
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "YouTube video URL (single video)"
+        required: true
+        type: string
+      height:
+        description: "Max vertical resolution"
+        required: false
+        default: "480"
+        type: string
+      sections:
+        description: "yt-dlp style section, e.g. *00:00-00:40:00 (optional)"
+        required: false
+        default: ""
+        type: string
+      instance:
+        description: "Preferred Invidious base URL (optional)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Fetch
+        env:
+          URL: ${{ inputs.url }}
+          HEIGHT: ${{ inputs.height }}
+          SECTIONS: ${{ inputs.sections }}
+          INSTANCE: ${{ inputs.instance }}
+        run: |
+          mkdir -p downloads
+          python3 scripts/invidious_fetch.py --url "$URL" --height "${HEIGHT:-480}" \
+            --sections "${SECTIONS:-}" --out-dir downloads --instances "${INSTANCE:-}" \
+            > fetch.log 2>&1 || true
+          tail -n 30 fetch.log
+          ls -lh downloads
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inv-${{ github.run_number }}
+          path: |
+            downloads/
+            fetch.log
+          retention-days: 1
+          if-no-files-found: warn
